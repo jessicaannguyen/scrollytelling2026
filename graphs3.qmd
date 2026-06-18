@@ -1,0 +1,517 @@
+---
+title: "The Alarming Rise in California Hate Crimes"
+author: "Jessica Nguyen, Vaibhavi N. Kulkarni"
+institute: UC Berkeley
+format:
+  closeread-html:
+    remove-header-space: true
+    theme: lumen
+    cr-style:
+      section-background-color: white
+      narrative-background-color-sidebar: "#9ac7e2ff"
+      narrative-text-color-sidebar: white
+      narrative-font-size: 1.3em
+embed-resources: true
+---
+
+```{r setup, include=FALSE}
+library(tidyverse)
+library(plotly)
+library(ggiraph)
+library(bslib)
+library(leaflet)
+library(htmltools)
+library(tigris)
+library(sf)
+options(tigris_use_cache = TRUE)
+```
+
+```{r data, include=FALSE}
+hate   <- read.csv("hate-2001-2024.csv")
+census <- read.csv("alamedacensus2020.csv")
+
+# Alameda-wide subset (County == 1)
+alameda <- hate |> filter(County == 1)
+
+# County code -> name lookup
+county_names <- c(
+  "1"="Alameda","2"="Alpine","3"="Amador","4"="Butte","5"="Calaveras",
+  "6"="Colusa","7"="Contra Costa","8"="Del Norte","9"="El Dorado",
+  "10"="Fresno","11"="Glenn","12"="Humboldt","13"="Imperial","14"="Inyo",
+  "15"="Kern","16"="Kings","17"="Lake","18"="Lassen","19"="Los Angeles",
+  "20"="Madera","21"="Marin","22"="Mariposa","23"="Mendocino","24"="Merced",
+  "25"="Modoc","26"="Mono","27"="Monterey","28"="Napa","29"="Nevada",
+  "30"="Orange","31"="Placer","32"="Plumas","33"="Riverside",
+  "34"="Sacramento","35"="San Benito","36"="San Bernardino","37"="San Diego",
+  "38"="San Francisco","39"="San Joaquin","40"="San Luis Obispo",
+  "41"="San Mateo","42"="Santa Barbara","43"="Santa Clara","44"="Santa Cruz",
+  "45"="Shasta","46"="Sierra","47"="Siskiyou","48"="Solano","49"="Sonoma",
+  "50"="Stanislaus","51"="Sutter","52"="Tehama","53"="Trinity","54"="Tulare",
+  "55"="Tuolumne","56"="Ventura","57"="Yolo","58"="Yuba"
+)
+```
+
+
+
+::::{.cr-section layout="overlay-center"}
+
+**The Alarming Rise in California Hate Crimes**
+Authors: Jessica Nguyen, Vaibhavi N. Kulkarni
+(University of California, Berkeley) @cr-stand
+
+
+:::{#cr-stand}
+![](standagainsthate.png)
+:::
+
+
+::::
+
+::::{.cr-section layout="no-sticky"}
+Although we have made significant strides in civil rights in this country, hate and discrimination remain a major issue in the United States. One of the most visible and documented forms is the hate crime. @cr-box
+
+
+:::{#cr-box}
+![](lovehate.jpeg)
+:::
+
+::::
+
+::::{.cr-section layout="overlay-left"}
+
+Hate crimes are defined as criminal acts that are directed against a person based on their race, nationality, religion, sexual orientation, disability, or gender, including threats of violence, injury, as well as property damage. @cr-fullcalimap
+
+According to our data, it's shocking to see that California has **32,312** crimes documented between 2001 and 2024.  
+
+:::{#cr-nothing}
+
+testing
+
+:::
+
+:::{#cr-fullcalimap}
+
+As seen in the map below, Los Angeles County and other heavily populated areas have higher documented hate crimes.
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+
+ca_counties <- counties(state = "CA", cb = TRUE, resolution = "5m", year = 2020) |>
+  st_transform(4326)
+
+county_counts <- hate |>
+  count(County, name = "n_crimes") |>
+  mutate(COUNTYFP = sprintf("%03d", 2 * County - 1))
+
+ca_joined <- ca_counties |>
+  left_join(county_counts, by = "COUNTYFP")
+
+pal_ca <- colorNumeric("YlOrRd", domain = ca_joined$n_crimes, na.color = "#e0e0e0")
+
+leaflet(ca_joined, width = "100%", height = "500px") |>
+  addProviderTiles(providers$CartoDB.Positron) |>
+  addPolygons(
+    fillColor    = ~pal_ca(n_crimes),
+    fillOpacity  = 0.75,
+    color        = "white",
+    weight       = 1,
+    highlightOptions = highlightOptions(weight = 2, color = "#444", fillOpacity = 0.9, bringToFront = TRUE),
+    label        = ~paste0(NAME, " County: ", ifelse(is.na(n_crimes), "No data", paste0(n_crimes, " crimes")))
+  ) |>
+  addLegend(
+    pal      = pal_ca, values = ~n_crimes,
+    title    = "Hate Crimes<br>(2001–2024)",
+    position = "bottomright",
+    na.label = "No data"
+  ) |>
+  setView(lng = -119.5, lat = 37.5, zoom = 5)
+```
+
+:::
+::::
+
+::::{.cr-section layout="no-sticky"}
+
+Between 2001 and 2024, the California Department of Justice recorded **32,312 hate crimes** across 57 counties. Anti-Black bias is the single most common motivation, accounting for nearly 1 in 3 incidents statewide. Race and ethnicity are the dominant motivation, accounting for **58.5% of all Alameda County hate crimes**. Anti-Black bias alone is the most common specific motivation, and the county saw crimes spike dramatically in 2020 tied to the COVID-19 pandemic. @cr-ca-valueboxes
+
+:::{#cr-ca-valueboxes layout-nrow=2}
+
+![](ca_valuebox1.png){width=100%}
+
+![](alameda_valuebox1.png){width=100%}
+
+:::
+
+::::
+
+
+:::{.cr-section}
+These crimes are not evenly spread. A small number of counties account for the vast majority of incidents, and Alameda is consistently among the most affected. @cr-countypie
+
+:::{#cr-countypie}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 7
+#| fig-height: 5
+
+county_summary <- hate |>
+  count(County, name = "n") |>
+  mutate(county_name = county_names[as.character(County)]) |>
+  arrange(desc(n))
+
+top7 <- county_summary |>
+  filter(county_name != "Alameda") |>
+  slice_head(n = 7) |>
+  pull(county_name)
+
+pie_data <- county_summary |>
+  mutate(
+    label = case_when(
+      county_name == "Alameda"   ~ "Alameda",
+      county_name %in% top7     ~ county_name,
+      TRUE                      ~ "Other Counties"
+    )
+  ) |>
+  group_by(label) |>
+  summarise(n = sum(n)) |>
+  mutate(
+    pct   = round(n / sum(n) * 100, 1),
+    is_al = label == "Alameda"
+  ) |>
+  arrange(desc(n))
+
+n_slices  <- nrow(pie_data)
+base_cols <- rep("#b0bec5", n_slices)
+base_cols[pie_data$label == "Alameda"] <- "#2d6a8f"
+
+ggplot(pie_data, aes(x = "", y = n, fill = label)) +
+  geom_col(width = 1, color = "white", linewidth = 0.5) +
+  coord_polar("y", start = 0) +
+  scale_fill_manual(values = setNames(base_cols, pie_data$label)) +
+  geom_text(
+    aes(label = ifelse(is_al, paste0("Alameda\n", pct, "%"), "")),
+    position = position_stack(vjust = 0.5),
+    color = "white", fontface = "bold", size = 3.8
+  ) +
+  theme_void(base_size = 12) +
+  theme(legend.position = "right") +
+  labs(
+    title = "Hate Crimes by County in California (2001–2024)",
+    fill  = "County"
+  )
+```
+
+:::
+::::
+
+
+::::{.cr-section layout="overlay-right"}
+
+Alameda County, home to over 1.6 million residents and some of the most diverse communities in California, recorded **1,449 hate crimes** between 2001 and 2024, with **112 in 2024 alone**. @cr-alamedamap
+
+:::{#cr-alamedamap}
+
+Below is a full map of Alameda, divided by its 14 cities including: Alameda, Albany, Berkeley, Dublin, Emeryville, Fremont, and others. 
+
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+ncic_lookup <- tibble(
+  NCIC = c("101","102","103","104","105","106","107","108","109","110","111","112","113","114"),
+  city_name = c("Alameda","Albany","Berkeley","Dublin","Emeryville",
+                "Fremont","Hayward","Livermore","Oakland","Piedmont",
+                "Pleasanton","San Leandro","Union City","Newark")
+)
+
+alameda_city_counts <- alameda |>
+  mutate(NCIC = as.character(NCIC)) |>
+  count(NCIC, name = "n_crimes") |>
+  inner_join(ncic_lookup, by = "NCIC")
+
+alameda_county_sf <- counties(state = "CA", cb = TRUE, year = 2020) |>
+  st_transform(4326) |>
+  filter(NAME == "Alameda")
+
+ca_places <- places(state = "CA", cb = TRUE, year = 2020) |>
+  st_transform(4326)
+
+alameda_places <- st_filter(ca_places, alameda_county_sf) |>
+  left_join(alameda_city_counts, by = c("NAME" = "city_name"))
+
+pal_al <- colorNumeric("YlOrRd", domain = alameda_places$n_crimes, na.color = "#d8d8d8")
+
+leaflet(alameda_places, width = "100%", height = "500px") |>
+  addProviderTiles(providers$CartoDB.Positron) |>
+  addPolygons(
+    fillColor    = ~pal_al(n_crimes),
+    fillOpacity  = 0.75,
+    color        = "white",
+    weight       = 1,
+    highlightOptions = highlightOptions(weight = 2, color = "#444", fillOpacity = 0.9, bringToFront = TRUE),
+    label        = ~paste0(NAME, ": ", ifelse(is.na(n_crimes), "No data", paste0(n_crimes, " crimes")))
+  ) |>
+  addLegend(
+    pal      = pal_al, values = ~n_crimes,
+    title    = "Hate Crimes<br>(2001–2024)",
+    position = "bottomright",
+    na.label = "No data"
+  ) |>
+  setView(lng = -122.05, lat = 37.65, zoom = 10)
+```
+
+:::
+::::
+
+::::{.cr-section layout="sidebar-right"}
+What kinds of biases are most prominent in Alameda County, and how have they shifted over time? @cr-coloredbars
+
+:::{#cr-coloredbars}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 7
+#| fig-height: 6
+
+yearly_bias_data <- alameda |>
+  filter(ClosedYear >= 2016, ClosedYear <= 2024) |>
+  count(ClosedYear, MostSeriousBiasType) |>
+  mutate(ClosedYear = as.factor(ClosedYear))
+
+ggplot(yearly_bias_data, aes(x = ClosedYear, y = n, fill = MostSeriousBiasType)) +
+  geom_bar_interactive(
+    stat  = "identity",
+    color = "white",
+    width = 0.5
+  ) +
+  theme_minimal(base_size = 13) +
+  scale_fill_manual(values = c(
+    "Race/Ethnicity/Ancestry" = "#c0392b",
+    "Sexual Orientation"      = "#2d6a8f",
+    "Religion"                = "#16a085",
+    "Gender Nonconforming"    = "#e67e22",
+    "Disability"              = "#8e44ad"
+  )) +
+  labs(
+    title    = "Hate Crimes in Alameda County by Bias Type (2016–2024)",
+    subtitle = "Race and ethnicity drive the majority of incidents every year",
+    x        = "Year",
+    y        = "Number of Incidents",
+    fill     = "Bias Category"
+  )
+```
+
+:::
+
+**Race and ethnicity consistently drive the majority of hate crimes**, accounting for over half of all incidents in Alameda County each year.
+
+It's worth clarifying: a *hate incident* is any hostile expression motivated by bias that doesn't rise to the level of a crime (e.g., slurs, intimidation). A *hate crime* involves an actual criminal act. Both are tracked, but only hate crimes carry criminal penalties.
+
+Alameda County is one of the most racially and ethnically diverse counties in California, yet that diversity has not protected its most vulnerable residents from targeted violence. @cr-disparity
+
+:::{#cr-disparity}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 6
+
+pop_total <- 523836 + 164879 + 19659 + 545261 + 14123 + 223779
+
+pop_data <- data.frame(
+  Race = c("White", "Black", "Amer. Indian /\nAlaskan Native", "Asian",
+            "Native Hawaiian /\nPacific Islander", "Other"),
+  pct  = c(
+    round(523836 / pop_total * 100, 1),
+    round(164879 / pop_total * 100, 1),
+    round(19659  / pop_total * 100, 1),
+    round(545261 / pop_total * 100, 1),
+    round(14123  / pop_total * 100, 1),
+    round(223779 / pop_total * 100, 1)
+  ),
+  type = "Alameda County\nPopulation Share"
+)
+
+hate_race_data <- alameda |>
+  filter(MostSeriousBiasType == "Race/Ethnicity/Ancestry") |>
+  mutate(Race = case_when(
+    str_detect(MostSeriousBias, "Black|African")   ~ "Black",
+    str_detect(MostSeriousBias, "White")           ~ "White",
+    str_detect(MostSeriousBias, "Asian")           ~ "Asian",
+    str_detect(MostSeriousBias, "American Indian") ~ "Amer. Indian /\nAlaskan Native",
+    str_detect(MostSeriousBias, "Pacific")         ~ "Native Hawaiian /\nPacific Islander",
+    TRUE                                           ~ "Other"
+  )) |>
+  count(Race) |>
+  mutate(
+    pct  = round(n / sum(n) * 100, 1),
+    type = "Alameda County\nHate Crime Victims"
+  ) |>
+  select(Race, pct, type)
+
+combined <- bind_rows(pop_data, hate_race_data)
+
+ggplot(combined, aes(x = Race, y = pct, fill = type)) +
+  geom_col(position = "dodge", width = 0.6) +
+  geom_text(
+    aes(label = paste0(pct, "%")),
+    position = position_dodge(width = 0.6),
+    vjust    = -0.4, size = 3.2
+  ) +
+  scale_fill_manual(
+    values = c("Alameda County\nPopulation Share"    = "#7ab8d4",
+               "Alameda County\nHate Crime Victims"  = "#c0392b")
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "top") +
+  labs(
+    title    = "Who Lives Here vs. Who Gets Targeted",
+    subtitle = "Alameda County population share (2020 Census) vs. hate crime victim share (2001–2024)",
+    x        = NULL,
+    y        = "Percentage (%)",
+    fill     = NULL
+  )
+```
+
+:::
+::::
+
+::::{.cr-section layout="overlay-left"}
+
+Black residents make up roughly 10% of Alameda County's population yet represent a disproportionate share of hate crime victims. Anti-Black hate crimes have remained persistently high, while Anti-Asian incidents **surged dramatically in 2020–2021**, a direct reflection of xenophobic backlash tied to the COVID-19 pandemic. @cr-racetimeline
+
+:::{#cr-racetimeline}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 6
+
+top_racial <- alameda |>
+  filter(MostSeriousBiasType == "Race/Ethnicity/Ancestry") |>
+  count(ClosedYear, MostSeriousBias) |>
+  group_by(MostSeriousBias) |>
+  filter(sum(n) >= 10) |>
+  ungroup() |>
+  mutate(MostSeriousBias = str_remove(MostSeriousBias, "^Anti-"))
+
+ggplot(top_racial, aes(x = ClosedYear, y = n, color = MostSeriousBias, group = MostSeriousBias)) +
+  geom_vline(
+    xintercept = 2020,
+    linetype   = "dashed",
+    color      = "#aaaaaa",
+    linewidth  = 0.8
+  ) +
+  annotate(
+    "label",
+    x          = 2020,
+    y          = max(top_racial$n, na.rm = TRUE) * 0.95,
+    label      = "COVID-19\nPandemic Begins",
+    size       = 3.2,
+    color      = "#555555",
+    fill       = "white",
+    label.size = 0.3,
+    hjust      = 0.5
+  ) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2.5) +
+  theme_minimal(base_size = 13) +
+  scale_color_manual(values = c(
+    "Black or African American" = "#c0392b",
+    "White"                     = "#2d6a8f",
+    "Asian"                     = "#16a085",
+    "Hispanic or Latino"        = "#e67e22",
+    "Other Race/Ethnicity/Ancestry" = "#8e44ad"
+  )) +
+  labs(
+    title = "Alameda County Race-Based Hate Crimes Over Time",
+    x     = "Year",
+    y     = "Number of Incidents",
+    color = "Targeted Group"
+  )
+```
+
+:::
+
+Over the same period, the nature of hate crimes in Alameda County has skewed heavily violent. **66.1% of incidents involve violent offenses**, compared to 33.9% property crimes. @cr-crimetimeline
+
+:::{#cr-crimetimeline}
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 10
+#| fig-height: 6
+
+crime_type_year <- alameda |>
+  count(ClosedYear, MostSeriousUcrType)
+
+ggplot(crime_type_year, aes(x = ClosedYear, y = n, color = MostSeriousUcrType, group = MostSeriousUcrType)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 2) +
+  theme_minimal(base_size = 13) +
+  scale_color_manual(values = c("Violent Crimes" = "#c0392b", "Property Crimes" = "#2980b9")) +
+  labs(
+    title = "Alameda County Hate Crimes by Type Over Time",
+    x     = "Year",
+    y     = "Number of Incidents",
+    color = "Crime Type"
+  )
+```
+
+:::
+::::
+
+::::{.cr-section layout="overlay-center"}
+
+
+The data tells a clear story: in Alameda County, hate crimes are not random. They are patterned, persistent, and disproportionately borne by communities of color. Addressing this requires targeted investment in bias-response education, stronger community reporting infrastructure, and accountability measures that center the most affected communities. Awareness is the first step. Action is the next. @cr-covidhate
+
+:::{#cr-covidhate}
+![](covidhate.png)
+:::
+
+
+::::
+
+
+::::{.cr-section layout="no-sticky"}
+| **References**
+| **Data Sources**
+| 
+| - California Department of Justice. *Hate Crime in California, 2001–2024.* California DOJ Open Justice. https://openjustice.doj.ca.gov/exploration/hate-crime
+| - U.S. Census Bureau. *2020 Decennial Census: Alameda County Demographics.* https://data.census.gov
+| - `hate-2001-2024.csv` — CA DOJ hate crime incident-level records used throughout this analysis
+| - `alamedacensus2020.csv` — Alameda County 2020 Census population figures used in the disparity chart
+| 
+| **R Packages & Documentation**
+| 
+| - Walker, K. *tigris: Load Census TIGER/Line Shapefiles.* https://github.com/walkerke/tigris
+| - Cheng, J. et al. *leaflet for R.* https://rstudio.github.io/leaflet
+| - Wickham, H. et al. *ggplot2: Elegant Graphics for Data Analysis.* https://ggplot2.tidyverse.org
+| - Gohel, D. *ggiraph: Make ggplot2 Graphics Interactive.* https://davidgohel.github.io/ggiraph
+| - Sievert, C. *plotly for R.* https://plotly.com/r
+| - Pebesma, E. *sf: Simple Features for R.* https://r-spatial.github.io/sf
+| - Sievert, C. & Cheng, J. *bslib: Bootstrap Themes for R.* https://rstudio.github.io/bslib
+| 
+| **Quarto Extension**
+| 
+| - Closeread. *Closeread: Scrollytelling for Quarto.* https://closeread.dev
+
+::::
